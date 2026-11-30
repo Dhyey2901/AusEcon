@@ -42,5 +42,8 @@ def build_agent():
             "ANTHROPIC_API_KEY is not set. Copy .env.example to .env and fill it in."
         )
 
-    model = ChatAnthropic(model=AGENT_MODEL, api_key=ANTHROPIC_API_KEY)
+    # The default max_tokens (1024) can be entirely consumed by adaptive
+    # thinking on a complex multi-hop question, leaving no budget for the
+    # final text answer and silently producing an empty response.
+    model = ChatAnthropic(model=AGENT_MODEL, api_key=ANTHROPIC_API_KEY, max_tokens=4096)
     return create_react_agent(model, TOOLS, prompt=SYSTEM_PROMPT)

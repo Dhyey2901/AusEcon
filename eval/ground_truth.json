@@ -200,6 +200,86 @@
     "category": "decision"
   },
   {
+    "id": "t01",
+    "question": "What was the cash rate target right before the RBA's first 2022 rate hike, and what did the Board raise it to at that May 2022 meeting?",
+    "reference_answer": "Before the May 2022 meeting the cash rate target had been held at 10 basis points, as reaffirmed at the November 2021 and February 2022 meetings. At the 3 May 2022 meeting the Board raised it by 25 basis points to 35 basis points (0.35 per cent).",
+    "relevant_dates": ["2021-11-02", "2022-02-01", "2022-05-03"],
+    "answerable": true,
+    "category": "multi_hop"
+  },
+  {
+    "id": "t02",
+    "question": "How did the RBA's cash rate target and the size of its rate increases change between the October 2022 and February 2023 meetings?",
+    "reference_answer": "The Board raised the cash rate by 25 basis points at every meeting across this period - October 2022 (to 2.60 per cent), November 2022 (to 2.85 per cent), December 2022 (to 3.10 per cent), and February 2023 (to 3.35 per cent) - having already slowed from the larger 50bp increases used earlier in 2022. The size of each individual increase stayed the same (25bp); only the cumulative total changed, rising 75 basis points from 2.60 to 3.35 per cent over the four meetings.",
+    "relevant_dates": ["2022-10-04", "2022-11-01", "2022-12-06", "2023-02-07"],
+    "answerable": true,
+    "category": "trend"
+  },
+  {
+    "id": "t03",
+    "question": "What common concern about households did the RBA raise across its March, April, and July 2023 minutes as rates approached restrictive territory?",
+    "reference_answer": "The Board repeatedly flagged pressure on household finances: in March 2023 it said policy was already in restrictive territory; in April 2023 it paused to assess the effect of tightening to date; and in July 2023 it explicitly noted mortgage payments as a share of household income were near a record high, while still leaving open the possibility that further tightening may be required.",
+    "relevant_dates": ["2023-03-07", "2023-04-04", "2023-07-04"],
+    "answerable": true,
+    "category": "trend"
+  },
+  {
+    "id": "t04",
+    "question": "How many basis points did the RBA cut the cash rate in total, and over how many meetings, during its 2025 rate-cutting phase from February to August?",
+    "reference_answer": "The RBA cut the cash rate target three times in 2025: 25bp to 4.10 per cent on 18 February, 25bp to 3.85 per cent on 20 May, and 25bp to 3.60 per cent on 12 August - a cumulative 75 basis points of cuts across three meetings.",
+    "relevant_dates": ["2025-02-18", "2025-05-20", "2025-08-12"],
+    "answerable": true,
+    "category": "trend"
+  },
+  {
+    "id": "t05",
+    "question": "Across the RBA's meetings from July 2025 to June 2026, were decisions more often unanimous or split, and how many of each were there?",
+    "reference_answer": "Of the nine meetings from July 2025 to June 2026, six decisions were unanimous (August 2025, September 2025, November 2025, December 2025, February 2026, and June 2026) and three were split by majority vote (July 2025: 6-3; March 2026: 5-4; May 2026: 8-1). Unanimous decisions were more common.",
+    "relevant_dates": ["2025-07-08", "2025-08-12", "2025-09-30", "2025-11-04", "2025-12-09", "2026-02-03", "2026-03-17", "2026-05-05", "2026-06-16"],
+    "answerable": true,
+    "category": "trend"
+  },
+  {
+    "id": "t06",
+    "question": "Compare the cash rate target just before the RBA's 2022 tightening cycle began with the target just after its first rate cut of the subsequent easing cycle - how much higher was it after the cuts began?",
+    "reference_answer": "Before the tightening cycle began (after the 1 February 2022 meeting) the cash rate target was 10 basis points (0.10 per cent). After the first cut of the subsequent easing cycle (18 February 2025) it was 4.10 per cent - still 400 basis points higher than the pre-tightening level, despite the cuts having started.",
+    "relevant_dates": ["2022-02-01", "2025-02-18"],
+    "answerable": true,
+    "category": "multi_hop"
+  },
+  {
+    "id": "t07",
+    "question": "Why did the RBA choose a smaller 25bp increase in February 2023 despite inflation surprises, and how did its description of policy shift by the following meeting in March 2023?",
+    "reference_answer": "In February 2023 the Board chose 25bp over 50bp because rates had already been adjusted substantially, even though inflation data showed more breadth and persistence than expected; the cash rate target rose to 3.35 per cent. By March 2023 the Board described monetary policy as being in restrictive territory and raised the rate again by 25bp to 3.6 per cent, saying it would be appropriate 'at some point' to hold steady to assess the effect of increases to date.",
+    "relevant_dates": ["2023-02-07", "2023-03-07"],
+    "answerable": true,
+    "category": "multi_hop"
+  },
+  {
+    "id": "t08",
+    "question": "Between the RBA's first rate hike in May 2022 and its October 2022 meeting, how did the size of each rate increase change?",
+    "reference_answer": "The Board raised the cash rate by 25bp in May 2022 (to 0.35 per cent), then moved to larger 50bp increases over the following months, before slowing back down to a 25bp increase in October 2022 that brought the target to 2.60 per cent.",
+    "relevant_dates": ["2022-05-03", "2022-10-04"],
+    "answerable": true,
+    "category": "trend"
+  },
+  {
+    "id": "t09",
+    "question": "Did the RBA's cash rate decision change between the December 2025 and February 2026 meetings, and was either decision unanimous?",
+    "reference_answer": "Yes - the Board held the cash rate target unchanged at 3.60 per cent unanimously in December 2025, then raised it by 25 basis points to 3.85 per cent unanimously at the February 2026 meeting.",
+    "relevant_dates": ["2025-12-09", "2026-02-03"],
+    "answerable": true,
+    "category": "multi_hop"
+  },
+  {
+    "id": "t10",
+    "question": "How did the vote split and the cash rate target change between the RBA's March 2026 and May 2026 meetings?",
+    "reference_answer": "In March 2026 the Board raised the cash rate target to 4.10 per cent by a narrow majority (5 in favour, 4 against). In May 2026 it raised the rate again, to 4.35 per cent, by a wider majority (8 in favour, 1 against), with the Middle East conflict and its effect on fuel prices and the inflation outlook cited in the deliberations.",
+    "relevant_dates": ["2026-03-17", "2026-05-05"],
+    "answerable": true,
+    "category": "multi_hop"
+  },
+  {
     "id": "u01",
     "question": "What did the RBA Governor have for breakfast on the morning of the June 2023 board meeting?",
     "reference_answer": "The minutes do not record this information. The assistant should say it doesn't know rather than guessing.",

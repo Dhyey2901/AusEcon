@@ -16,8 +16,9 @@ Known limitations.
   mortgage rate-impact calculator, and cross-meeting trend retrieval. Verified end-to-end: it
   answers with correct citations, does the arithmetic correctly, and says "I don't know" on
   out-of-scope questions instead of fabricating an answer.
-- **Evaluation**: 30 hand-verified Q&A pairs, run through the live agent with an LLM-as-judge
-  scoring correctness. Real results below - not tuned to look good.
+- **Evaluation**: 40 hand-verified Q&A pairs (including multi-hop/trend questions spanning
+  several meetings), run through the live agent with an LLM-as-judge scoring correctness. Real
+  results below - not tuned to look good.
 
 ## Corpus stats (Phase 1)
 
@@ -30,27 +31,29 @@ Known limitations.
 
 ## Eval results (Phase 3, real numbers from `eval/results.json`)
 
+**Contextual chunk headers + query date-hint filtering lifted standalone retrieval hit rate from
+36% to 91%**, with answer correctness holding at 100% throughout.
+
 | Metric | Result | n |
 |---|---|---|
-| Answer correctness (LLM-as-judge vs. hand-verified reference) | **100%** (25/25) | 25 answerable questions |
+| Answer correctness (LLM-as-judge vs. hand-verified reference) | **100%** (35/35) | 35 answerable questions |
 | Abstention rate on unanswerable questions | **100%** (5/5) | 5 deliberately unanswerable questions |
-| Standalone retrieval hit rate (single raw-question query, top-5) | **88%** (22/25) | 25 answerable questions |
+| Standalone retrieval hit rate (single raw-question query, top-5) | **91%** (32/35) | 35 answerable questions |
 
-The retrieval hit-rate number started at 36% - many RBA "hold rate unchanged" decisions are
-phrased almost identically across different meetings, so a single naive top-5 query on the raw
-question text often couldn't disambiguate the exact meeting date from wording alone. Two fixes
-closed most of that gap: (1) a `[RBA Minutes - D Month YYYY]` header is prepended to each chunk's
-text before both embedding and BM25 indexing, so the meeting date is a direct textual signal to
-both retrievers, not just metadata; (2) `hybrid_search` now parses a month/year or bare year
-mentioned in the query itself (e.g. "June 2023") and applies it as a metadata filter before
-ranking, in `agent/tools/retrieval.py`'s `_extract_date_hint`. That took standalone hit rate from
-36% to 88%. The remaining 3 misses are genuinely hard for a heuristic: one question names two
-years ("2022-2023 tightening cycle", ambiguous on purpose), and two use indirect phrasing
-("the December meeting", "first hike of the 2022 cycle") with no adjacent explicit month+year to
-parse. The agent's actual answer correctness was 100% even before this fix, because its ReAct loop
-reformulates queries and sometimes issues multiple tool calls rather than relying on one blind
-retrieval pass - which this standalone diagnostic measures, but the agent itself doesn't rely on.
-Re-run with `python -m eval.run_eval`.
+The 40-question set includes 10 multi-hop/trend questions (e.g. comparing reasoning across
+meetings, aggregating vote splits over a year) that exercise `summarise_policy_trend`, not just
+single-meeting lookups. Retrieval hit rate started at 36% on the original 25-question set; many
+RBA "hold rate unchanged" decisions are phrased almost identically across meetings, so a naive
+top-5 query on raw question text often couldn't disambiguate the exact date from wording alone.
+Two fixes closed most of that gap: a `[RBA Minutes - D Month YYYY]` header prepended to each
+chunk before embedding and BM25 indexing, and a query-side date-hint parser
+(`agent/tools/retrieval.py`'s `_extract_date_hint`) that filters by date when a month/year is
+named. The 3 remaining retrieval misses use ambiguous or indirect date phrasing a regex heuristic
+can't resolve (e.g. naming two years, or "the December meeting" with no adjacent year) - the
+agent still answers them correctly via its own query reformulation. Answer correctness held at
+100% because the agent's ReAct loop doesn't rely on a single blind retrieval pass.
+Re-run with `python -m eval.run_eval` (uses a separate, cheaper judge model - see
+`agent/config.py`'s `JUDGE_MODEL`).
 
 ## Tech stack
 
@@ -89,7 +92,7 @@ ausecon/
 │       ├── trend.py              # summarise_policy_trend tool
 │       └── calculator.py          # calculate_rate_impact tool
 ├── eval/
-│   ├── ground_truth.json    # 30 hand-verified Q&A pairs (25 answerable + 5 not)
+│   ├── ground_truth.json    # 40 hand-verified Q&A pairs (35 answerable, incl. 10 multi-hop, + 5 not)
 │   ├── run_eval.py             # runs the live agent + LLM-as-judge
 │   └── results.json              # real measured results
 ├── tests/                    # pytest: chunker, calculator, RRF (no API calls)
@@ -122,6 +125,12 @@ pip install -r requirements.txt
 cp .env.example .env   # fill in ANTHROPIC_API_KEY (get one at console.anthropic.com/settings/keys)
 ```
 
+**Cost note**: running the agent (`agent.run`) or the eval suite (`eval.run_eval`) makes real calls
+to the Anthropic API, billed to whichever key is in *your own* `.env`. No key is committed to this
+repo, so cloning or forking it never touches anyone else's credits - each user pays for their own
+usage. A full `eval.run_eval` run is ~40 agent calls + ~35 judge calls; `--limit 5` is a cheap smoke
+test.
+
 ### Run it
 
 ```bash
@@ -147,15 +156,22 @@ pytest tests/ -v
   The agent is CLI-only right now.
 - **Evaluation isn't RAGAS**: the original plan called for RAGAS (faithfulness, answer relevance,
   context precision/recall). The actual eval is a simpler custom harness (retrieval hit-rate +
-  LLM-as-judge correctness + abstention rate on 30 hand-written Q&A pairs) - sufficient to
+  LLM-as-judge correctness + abstention rate on 40 hand-written Q&A pairs) - sufficient to
   demonstrate the agent works, but not as rigorous as RAGAS would be.
-- **Only 1 of 4 originally-planned tools omitted**: the ABS live macro data tool
-  (`fetch_live_macro_data`) was never implemented.
-- **Standalone retrieval hit-rate is a conservative, partial signal** (88%, see Eval results
+- **ABS live macro data tool is on the roadmap**: a 4th tool (`fetch_live_macro_data`, pulling
+  CPI/unemployment/GDP from the ABS API) was planned as a stretch goal and never implemented.
+- **Standalone retrieval hit-rate is a conservative, partial signal** (91%, see Eval results
   above) - it measures one blind top-5 query per question, not what the agent's actual
   multi-step retrieval achieves (100% answer correctness). The 3 remaining misses are queries
   with ambiguous or indirect date phrasing that the date-hint heuristic in `retrieval.py` can't
   resolve (see Eval results for detail).
+- **LLM-as-judge and the agent itself both had the same class of bug**: a fixed `max_tokens`
+  budget can be entirely consumed by adaptive thinking on a complex question, silently producing
+  an empty final answer (or, in the judge's case, losing the `VERDICT:` line to reasoning text
+  that came before it and was never checked). Both were fixed (raised `max_tokens` in
+  `agent/graph.py`; the judge in `eval/run_eval.py` now scans the whole response for the verdict
+  line instead of assuming it's first), but the eval set is small enough that other instances of
+  this class of failure may not have surfaced yet.
 - **Dependency versions were bumped off the original plan**: `langgraph`/`langchain-anthropic`/
   `langchain-core` were originally pinned to late-2024 releases that predate Claude's current
   "adaptive thinking" response format and corrupt multi-turn tool conversations when replaying

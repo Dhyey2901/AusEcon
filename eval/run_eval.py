@@ -27,7 +27,7 @@ from pathlib import Path
 
 import anthropic
 
-from agent.config import AGENT_MODEL, ANTHROPIC_API_KEY
+from agent.config import ANTHROPIC_API_KEY, JUDGE_MODEL
 from agent.graph import build_agent
 from agent.run import ask
 from agent.tools.retrieval import hybrid_search
@@ -93,16 +93,29 @@ def judge_answer(client: anthropic.Anthropic, question: str, reference_answer: s
         question=question, reference_answer=reference_answer, agent_answer=agent_answer
     )
     response = client.messages.create(
-        model=AGENT_MODEL,
+        model=JUDGE_MODEL,
         max_tokens=1024,
         output_config={"effort": "low"},
         messages=[{"role": "user", "content": prompt}],
     )
-    text = "".join(block.text for block in response.content if block.type == "text")
-    first_line = text.strip().splitlines()[0] if text.strip() else ""
-    correct = "VERDICT: CORRECT" in first_line.upper()
-    rationale = text.strip().splitlines()[1] if len(text.strip().splitlines()) > 1 else ""
-    return {"correct": correct, "rationale": rationale, "raw_judge_response": text.strip()}
+    text = "".join(block.text for block in response.content if block.type == "text").strip()
+
+    # The model is asked to put VERDICT on its own line with no preamble, but
+    # doesn't always comply - it sometimes reasons for a paragraph first. Scan
+    # for the VERDICT line anywhere in the response rather than assuming it's
+    # the first line, or a verdict buried after preamble gets silently missed
+    # and the question is marked incorrect with a misleadingly empty rationale.
+    verdict_idx = text.upper().rfind("VERDICT:")
+    if verdict_idx == -1:
+        logger.warning("No VERDICT line found in judge response: %r", text)
+        return {"correct": False, "rationale": "(judge response had no VERDICT line)", "raw_judge_response": text}
+
+    verdict_and_after = text[verdict_idx:].splitlines()
+    verdict_line = verdict_and_after[0].upper()
+    correct = "CORRECT" in verdict_line and "INCORRECT" not in verdict_line
+    rationale_lines = [line for line in verdict_and_after[1:] if line.strip()]
+    rationale = rationale_lines[0] if rationale_lines else ""
+    return {"correct": correct, "rationale": rationale, "raw_judge_response": text}
 
 
 def is_abstention(answer_text: str) -> bool:
@@ -157,6 +170,7 @@ def main() -> None:
             )
             result["judge_correct"] = judge_result["correct"]
             result["judge_rationale"] = judge_result["rationale"]
+            result["judge_raw_response"] = judge_result["raw_judge_response"]
         else:
             result["abstained"] = is_abstention(agent_answer)
 

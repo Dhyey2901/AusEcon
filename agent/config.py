@@ -14,6 +14,10 @@ load_dotenv()
 
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 AGENT_MODEL = os.environ.get("AGENT_MODEL", "claude-sonnet-5-5")
+# Separate, cheaper model for eval/run_eval.py's LLM-as-judge grading step.
+# Judging correctness against a reference answer is a far easier task than
+# the agent's own retrieval + reasoning, so it doesn't need the flagship model.
+JUDGE_MODEL = os.environ.get("JUDGE_MODEL", "claude-haiku-5-5")
 
 CHROMA_PERSIST_DIR = Path(os.environ.get("CHROMA_PERSIST_DIR", "data/vectorstore"))
 CHROMA_COLLECTION_NAME = "rba_minutes"
