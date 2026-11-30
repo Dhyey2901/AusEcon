@@ -28,8 +28,34 @@ def ask(agent, question: str) -> str:
     Returns:
         The agent's final response text.
     """
+    text, _ = ask_with_usage(agent, question)
+    return text
+
+
+def ask_with_usage(agent, question: str) -> tuple[str, dict]:
+    """Like `ask`, but also returns token usage summed across every LLM call
+    the ReAct loop made for this question (it may call the model more than
+    once per question when it uses tools).
+
+    Args:
+        agent: A compiled LangGraph agent from `build_agent()`.
+        question: The user's natural-language question.
+
+    Returns:
+        A (answer_text, usage) tuple, where usage is
+        {"input_tokens": int, "output_tokens": int}.
+    """
     result = agent.invoke({"messages": [HumanMessage(content=question)]})
-    return extract_text(result["messages"][-1])
+    text = extract_text(result["messages"][-1])
+
+    input_tokens = output_tokens = 0
+    for message in result["messages"]:
+        usage = getattr(message, "usage_metadata", None)
+        if usage:
+            input_tokens += usage.get("input_tokens", 0)
+            output_tokens += usage.get("output_tokens", 0)
+
+    return text, {"input_tokens": input_tokens, "output_tokens": output_tokens}
 
 
 def extract_text(message) -> str:

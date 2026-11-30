@@ -29,7 +29,7 @@ import anthropic
 
 from agent.config import ANTHROPIC_API_KEY, JUDGE_MODEL
 from agent.graph import build_agent
-from agent.run import ask
+from agent.run import ask_with_usage
 from agent.tools.retrieval import hybrid_search
 
 logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -87,7 +87,8 @@ def judge_answer(client: anthropic.Anthropic, question: str, reference_answer: s
         agent_answer: The agent's actual answer.
 
     Returns:
-        A dict with "correct" (bool) and "rationale" (str).
+        A dict with "correct" (bool), "rationale" (str), "raw_judge_response" (str),
+        and "usage" ({"input_tokens": int, "output_tokens": int}).
     """
     prompt = JUDGE_PROMPT_TEMPLATE.format(
         question=question, reference_answer=reference_answer, agent_answer=agent_answer
@@ -99,6 +100,7 @@ def judge_answer(client: anthropic.Anthropic, question: str, reference_answer: s
         messages=[{"role": "user", "content": prompt}],
     )
     text = "".join(block.text for block in response.content if block.type == "text").strip()
+    usage = {"input_tokens": response.usage.input_tokens, "output_tokens": response.usage.output_tokens}
 
     # The model is asked to put VERDICT on its own line with no preamble, but
     # doesn't always comply - it sometimes reasons for a paragraph first. Scan
@@ -108,14 +110,19 @@ def judge_answer(client: anthropic.Anthropic, question: str, reference_answer: s
     verdict_idx = text.upper().rfind("VERDICT:")
     if verdict_idx == -1:
         logger.warning("No VERDICT line found in judge response: %r", text)
-        return {"correct": False, "rationale": "(judge response had no VERDICT line)", "raw_judge_response": text}
+        return {
+            "correct": False,
+            "rationale": "(judge response had no VERDICT line)",
+            "raw_judge_response": text,
+            "usage": usage,
+        }
 
     verdict_and_after = text[verdict_idx:].splitlines()
     verdict_line = verdict_and_after[0].upper()
     correct = "CORRECT" in verdict_line and "INCORRECT" not in verdict_line
     rationale_lines = [line for line in verdict_and_after[1:] if line.strip()]
     rationale = rationale_lines[0] if rationale_lines else ""
-    return {"correct": correct, "rationale": rationale, "raw_judge_response": text}
+    return {"correct": correct, "rationale": rationale, "raw_judge_response": text, "usage": usage}
 
 
 def is_abstention(answer_text: str) -> bool:
@@ -144,15 +151,20 @@ def main() -> None:
     judge_client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
 
     per_question_results = []
+    total_agent_tokens = {"input_tokens": 0, "output_tokens": 0}
+    total_judge_tokens = {"input_tokens": 0, "output_tokens": 0}
     for item in questions:
         logger.warning("Running %s: %s", item["id"], item["question"])
         t0 = time.time()
         try:
-            agent_answer = ask(agent, item["question"])
+            agent_answer, agent_usage = ask_with_usage(agent, item["question"])
         except Exception:
             logger.exception("Agent failed on %s", item["id"])
             agent_answer = ""
+            agent_usage = {"input_tokens": 0, "output_tokens": 0}
         elapsed = time.time() - t0
+        total_agent_tokens["input_tokens"] += agent_usage["input_tokens"]
+        total_agent_tokens["output_tokens"] += agent_usage["output_tokens"]
 
         result = {
             "id": item["id"],
@@ -161,6 +173,7 @@ def main() -> None:
             "answerable": item["answerable"],
             "agent_answer": agent_answer,
             "elapsed_seconds": round(elapsed, 1),
+            "agent_tokens": agent_usage,
         }
 
         if item["answerable"]:
@@ -171,6 +184,9 @@ def main() -> None:
             result["judge_correct"] = judge_result["correct"]
             result["judge_rationale"] = judge_result["rationale"]
             result["judge_raw_response"] = judge_result["raw_judge_response"]
+            result["judge_tokens"] = judge_result["usage"]
+            total_judge_tokens["input_tokens"] += judge_result["usage"]["input_tokens"]
+            total_judge_tokens["output_tokens"] += judge_result["usage"]["output_tokens"]
         else:
             result["abstained"] = is_abstention(agent_answer)
 
@@ -197,6 +213,11 @@ def main() -> None:
             sum(r["abstained"] for r in unanswerable_results) / len(unanswerable_results)
             if unanswerable_results
             else None
+        ),
+        "total_agent_tokens": total_agent_tokens,
+        "total_judge_tokens": total_judge_tokens,
+        "avg_elapsed_seconds_per_question": round(
+            sum(r["elapsed_seconds"] for r in per_question_results) / len(per_question_results), 1
         ),
     }
 

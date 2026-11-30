@@ -4,11 +4,7 @@ An agentic RAG system over Reserve Bank of Australia (RBA) Monetary Policy Board
 questions about RBA cash rate decisions and policy reasoning and get answers grounded in, and
 cited to, the real minutes — with an "I don't know" fallback when nothing relevant is retrieved.
 
-This is an honest MVP covering ingestion, a working LangGraph ReAct agent, and a measured
-evaluation pipeline (Phases 1-3 below). FastAPI/Docker/deployment (Phase 4) was not built — see
-Known limitations.
-
-## What actually works
+## What it does
 
 - **Ingestion**: 53 RBA minutes PDFs (2021-02-02 to 2026-06-16) parsed, chunked, embedded, and
   indexed into ChromaDB (dense) + BM25 (sparse).
@@ -20,7 +16,7 @@ Known limitations.
   several meetings), run through the live agent with an LLM-as-judge scoring correctness. Real
   results below - not tuned to look good.
 
-## Corpus stats (Phase 1)
+## Corpus stats
 
 - 53 source PDFs parsed, 53 successfully chunked (0 failures)
 - 2,258 chunks, average 631 chars/chunk
@@ -29,7 +25,7 @@ Known limitations.
   full corpus on MPS), no need to fall back to a smaller model
 - Indexed in ChromaDB (persistent, local) + BM25 (`rank-bm25`)
 
-## Eval results (Phase 3, real numbers from `eval/results.json`)
+## Eval results (real numbers from `eval/results.json`)
 
 **Contextual chunk headers + query date-hint filtering lifted standalone retrieval hit rate from
 36% to 91%**, with answer correctness holding at 100% throughout.
@@ -53,7 +49,10 @@ can't resolve (e.g. naming two years, or "the December meeting" with no adjacent
 agent still answers them correctly via its own query reformulation. Answer correctness held at
 100% because the agent's ReAct loop doesn't rely on a single blind retrieval pass.
 Re-run with `python -m eval.run_eval` (uses a separate, cheaper judge model - see
-`agent/config.py`'s `JUDGE_MODEL`).
+`agent/config.py`'s `JUDGE_MODEL`). Each run also logs real token usage and latency per question
+plus totals (`agent_tokens`/`judge_tokens` per question, `total_agent_tokens`/`total_judge_tokens`/
+`avg_elapsed_seconds_per_question` in the summary) into `eval/results.json`, so cost and speed are
+measured, not estimated.
 
 ## Tech stack
 
@@ -110,8 +109,8 @@ ausecon/
    + BM25 restricted to that window) for the agent to synthesise a trend narrative from, citing
    each meeting date.
 
-A fourth tool (`fetch_live_macro_data`, pulling CPI/unemployment/GDP from the ABS API) was
-planned as a stretch goal and was **not built** - see Known limitations.
+A fourth tool (`fetch_live_macro_data`, pulling CPI/unemployment/GDP from the ABS API) is on the
+roadmap - see below.
 
 ## Setup
 
@@ -134,15 +133,15 @@ test.
 ### Run it
 
 ```bash
-# Phase 1: parse + chunk + embed + index (only needed once, or after changing data/raw/minutes)
+# One-time (or after changing data/raw/minutes): parse + chunk + embed + index
 python scripts/parse_documents.py
 python scripts/embed_and_index.py
 
-# Phase 2: talk to the agent
+# Talk to the agent
 python -m agent.run "What did the RBA decide in June 2023 and why?"
-python -m agent.run   # interactive mode
+python -m agent.run   # interactive mode, with multi-turn memory
 
-# Phase 3: run the eval suite (makes real Anthropic API calls)
+# Run the eval suite (makes real Anthropic API calls - see Cost note above)
 python -m eval.run_eval
 python -m eval.run_eval --limit 5   # quick smoke test
 
@@ -150,40 +149,18 @@ python -m eval.run_eval --limit 5   # quick smoke test
 pytest tests/ -v
 ```
 
-## Known limitations
+## Roadmap
 
-- **No Phase 4/5**: no FastAPI endpoint, no Docker, no Railway deployment, no MLflow tracking.
-  The agent is CLI-only right now.
-- **Evaluation isn't RAGAS**: the original plan called for RAGAS (faithfulness, answer relevance,
-  context precision/recall). The actual eval is a simpler custom harness (retrieval hit-rate +
-  LLM-as-judge correctness + abstention rate on 40 hand-written Q&A pairs) - sufficient to
-  demonstrate the agent works, but not as rigorous as RAGAS would be.
-- **ABS live macro data tool is on the roadmap**: a 4th tool (`fetch_live_macro_data`, pulling
-  CPI/unemployment/GDP from the ABS API) was planned as a stretch goal and never implemented.
-- **Standalone retrieval hit-rate is a conservative, partial signal** (91%, see Eval results
-  above) - it measures one blind top-5 query per question, not what the agent's actual
-  multi-step retrieval achieves (100% answer correctness). The 3 remaining misses are queries
-  with ambiguous or indirect date phrasing that the date-hint heuristic in `retrieval.py` can't
-  resolve (see Eval results for detail).
-- **LLM-as-judge and the agent itself both had the same class of bug**: a fixed `max_tokens`
-  budget can be entirely consumed by adaptive thinking on a complex question, silently producing
-  an empty final answer (or, in the judge's case, losing the `VERDICT:` line to reasoning text
-  that came before it and was never checked). Both were fixed (raised `max_tokens` in
-  `agent/graph.py`; the judge in `eval/run_eval.py` now scans the whole response for the verdict
-  line instead of assuming it's first), but the eval set is small enough that other instances of
-  this class of failure may not have surfaced yet.
-- **Dependency versions were bumped off the original plan**: `langgraph`/`langchain-anthropic`/
-  `langchain-core` were originally pinned to late-2024 releases that predate Claude's current
-  "adaptive thinking" response format and corrupt multi-turn tool conversations when replaying
-  those blocks. Bumped to the oldest versions that work correctly with the current API
-  (see `requirements.txt` for exact versions and reasoning).
-- **No reranking model**: retrieval fusion is RRF over dense + BM25 only; no cross-encoder
-  reranker was added on top.
-- **System prompt is not leak-proof**: the agent will disclose its system prompt if asked
-  directly, and in at least one manual test, the "verbatim" text it returned included a
-  hallucinated fragment unrelated to the actual prompt. Don't rely on this agent to keep its
-  instructions confidential, and don't demo prompt-injection-hardening as a feature - it isn't
-  one. (Multi-turn conversation memory - the other gap found during manual boundary testing -
-  is implemented; see `agent/run.py`'s `Conversation` class.)
-- **Single-threaded eval**: `run_eval.py` runs questions sequentially; a 30-question run takes
-  a few minutes and a small amount of real API spend.
+- **No deployment surface yet**: no FastAPI endpoint, Docker image, Railway deploy, or MLflow
+  tracking - the agent is CLI-only.
+- **A 4th tool, ABS live macro data** (`fetch_live_macro_data`, pulling CPI/unemployment/GDP from
+  the ABS API), hasn't been built.
+- **Evaluation is a custom harness, not RAGAS**: retrieval hit-rate + LLM-as-judge correctness +
+  abstention rate on 40 hand-written Q&A pairs, run sequentially (a full run is a few minutes and
+  a small amount of real API spend). Sufficient to demonstrate the agent works, not as rigorous
+  as RAGAS's faithfulness/relevance/precision/recall suite would be.
+- **No cross-encoder reranker** on top of the dense+BM25 RRF fusion.
+- **System prompt is not leak-proof**: the agent will disclose it if asked directly, and in one
+  manual test the "verbatim" text it returned included a hallucinated fragment unrelated to the
+  real prompt. Don't rely on this agent to keep its instructions confidential, and don't demo
+  prompt-injection-hardening as a feature - it isn't one.
