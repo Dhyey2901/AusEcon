@@ -51,5 +51,6 @@ htmlcov/
 # Docker
 *.log
 
-# Claude Code
-.claude/settings.local.json
+# Local AI-assistant config
+.claude/
+CLAUDE.md

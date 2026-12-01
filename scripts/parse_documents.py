@@ -30,7 +30,9 @@ logging.basicConfig(
 )
 logger = logging.getLogger("parse_documents")
 
-# --- Chunking configuration (locked in CLAUDE.md — do not change without asking) ---
+# --- Chunking configuration ---
+# 800-char chunks with 150-char overlap: large enough to hold a full policy
+# paragraph, with enough overlap that a decision and its rationale rarely split.
 CHUNK_SIZE = 800
 CHUNK_OVERLAP = 150
 

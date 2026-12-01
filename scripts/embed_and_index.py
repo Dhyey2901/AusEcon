@@ -34,7 +34,7 @@ logging.basicConfig(
 logger = logging.getLogger("embed_and_index")
 
 # --- Embedding configuration ---
-# BAAI/bge-m3 is the model locked in by CLAUDE.md. It is a ~2.2GB multilingual
+# BAAI/bge-m3: strong retrieval quality on long, formal text. It is a ~2.2GB multilingual
 # embedding model; on a modern laptop CPU it embeds this corpus (~2.3k chunks)
 # in a few minutes with no GPU required.
 EMBEDDING_MODEL = "BAAI/bge-m3"

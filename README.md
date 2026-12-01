@@ -13,19 +13,17 @@ cited to, the real minutes — with an "I don't know" fallback when nothing rele
   answers with correct citations, does the arithmetic correctly, and says "I don't know" on
   out-of-scope questions instead of fabricating an answer.
 - **Evaluation**: 40 hand-verified Q&A pairs (including multi-hop/trend questions spanning
-  several meetings), run through the live agent with an LLM-as-judge scoring correctness. Real
-  results below - not tuned to look good.
+  several meetings), run through the live agent with an LLM-as-judge scoring correctness.
 
 ## Corpus stats
 
 - 53 source PDFs parsed, 53 successfully chunked (0 failures)
 - 2,258 chunks, average 631 chars/chunk
 - Date range: 2021-02-02 to 2026-06-16
-- Embeddings: `BAAI/bge-m3` (1024-dim) - ran fine on a 16GB M-series laptop (~2.5 min for the
-  full corpus on MPS), no need to fall back to a smaller model
+- Embeddings: `BAAI/bge-m3` (1024-dim), ~2.5 min to embed the full corpus on a laptop
 - Indexed in ChromaDB (persistent, local) + BM25 (`rank-bm25`)
 
-## Eval results (real numbers from `eval/results.json`)
+## Eval results (from `eval/results.json`)
 
 **Contextual chunk headers + query date-hint filtering lifted standalone retrieval hit rate from
 36% to 91%**, with answer correctness holding at 100% throughout.
@@ -109,8 +107,7 @@ ausecon/
    + BM25 restricted to that window) for the agent to synthesise a trend narrative from, citing
    each meeting date.
 
-A fourth tool (`fetch_live_macro_data`, pulling CPI/unemployment/GDP from the ABS API) is on the
-roadmap - see below.
+A fourth tool (live ABS macro data) is planned - see Limitations & next steps.
 
 ## Setup
 
@@ -124,11 +121,8 @@ pip install -r requirements.txt
 cp .env.example .env   # fill in ANTHROPIC_API_KEY (get one at console.anthropic.com/settings/keys)
 ```
 
-**Cost note**: running the agent (`agent.run`) or the eval suite (`eval.run_eval`) makes real calls
-to the Anthropic API, billed to whichever key is in *your own* `.env`. No key is committed to this
-repo, so cloning or forking it never touches anyone else's credits - each user pays for their own
-usage. A full `eval.run_eval` run is ~40 agent calls + ~35 judge calls; `--limit 5` is a cheap smoke
-test.
+**Cost note**: the agent and the eval suite call the Anthropic API using the key in your `.env`.
+A full eval run is ~40 agent calls + ~35 judge calls; `--limit 5` is a cheap smoke test.
 
 ### Run it
 
@@ -149,18 +143,11 @@ python -m eval.run_eval --limit 5   # quick smoke test
 pytest tests/ -v
 ```
 
-## Roadmap
+## Limitations & next steps
 
-- **No deployment surface yet**: no FastAPI endpoint, Docker image, Railway deploy, or MLflow
-  tracking - the agent is CLI-only.
-- **A 4th tool, ABS live macro data** (`fetch_live_macro_data`, pulling CPI/unemployment/GDP from
-  the ABS API), hasn't been built.
-- **Evaluation is a custom harness, not RAGAS**: retrieval hit-rate + LLM-as-judge correctness +
-  abstention rate on 40 hand-written Q&A pairs, run sequentially (a full run is a few minutes and
-  a small amount of real API spend). Sufficient to demonstrate the agent works, not as rigorous
-  as RAGAS's faithfulness/relevance/precision/recall suite would be.
-- **No cross-encoder reranker** on top of the dense+BM25 RRF fusion.
-- **System prompt is not leak-proof**: the agent will disclose it if asked directly, and in one
-  manual test the "verbatim" text it returned included a hallucinated fragment unrelated to the
-  real prompt. Don't rely on this agent to keep its instructions confidential, and don't demo
-  prompt-injection-hardening as a feature - it isn't one.
+- **CLI only**: next step is a FastAPI endpoint and Docker image for deployment.
+- **Live macro data tool**: a 4th tool pulling CPI/unemployment/GDP from the ABS API is planned.
+- **Custom eval harness, not RAGAS**: hit rate + LLM-as-judge correctness + abstention on 40
+  hand-verified pairs. Adding RAGAS faithfulness/context-precision metrics is the next eval step.
+- **No reranker**: a cross-encoder on top of the dense+BM25 fusion is the obvious retrieval upgrade.
+- **Not hardened against prompt injection**: the system prompt can be extracted if asked directly.
